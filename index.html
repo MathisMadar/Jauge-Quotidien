@@ -386,6 +386,14 @@
     -webkit-mask: none;
     mask: none;
     background: var(--result-icon) center / contain no-repeat;
+    opacity: 0.85;
+  }
+
+  /* Ligne aussi discrète qu'une citation (texte et trait à 70 %), mais
+     l'icône n'est pas éteinte par l'opacité de la ligne */
+  .msg-quote.resultat {
+    opacity: 1;
+    color: color-mix(in srgb, currentColor 70%, transparent);
   }
 
   .msg.settling { transition: transform 180ms ease; }
