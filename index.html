@@ -20,6 +20,7 @@
     /* Flèche de réponse dessinée : le caractère ↩ devient un emoji
        sur fond gris sur iPhone. Teinte donnée par background-color. */
     --reply-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 17 4 12 9 7'/%3E%3Cpath d='M20 18v-2a4 4 0 0 0-4-4H4'/%3E%3C/svg%3E");
+    --result-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 20v-7M12 20V5M18 20v-10'/%3E%3C/svg%3E");
   }
 
   * { box-sizing: border-box; }
@@ -377,6 +378,12 @@
     background-color: currentColor;
     -webkit-mask: var(--reply-icon) center / contain no-repeat;
     mask: var(--reply-icon) center / contain no-repeat;
+  }
+
+  /* Réaction envoyée depuis le résultat du jour : icône de graphique */
+  .msg-quote.resultat::before {
+    -webkit-mask-image: var(--result-icon);
+    mask-image: var(--result-icon);
   }
 
   .msg.settling { transition: transform 180ms ease; }
@@ -2314,6 +2321,7 @@ function setupThread() {
 
   let lastDayLabel = null;
   const nodes = {}; // clé du message -> éléments à mettre à jour
+  const jourCourant = key; // date du jour (key est masqué par la clé des messages plus bas)
 
   // Bulle « en train d'écrire » de l'autre, toujours en bas du fil
   const typingEl = document.createElement("div");
@@ -2334,11 +2342,12 @@ function setupThread() {
     }
   }
 
-  function push(text, btn, onDone, re) {
+  function push(text, btn, onDone, re, rq) {
     if (!text) return;
     btn.disabled = true;
     const msg = { u: ME, t: text, ts: firebase.database.ServerValue.TIMESTAMP };
     if (re) msg.re = re;
+    if (rq) msg.rq = rq;
     msgsRef.push(msg)
       .then(() => { if (onDone) onDone(); })
       .catch(err => showError("Message non envoyé : " + err.message))
@@ -2358,7 +2367,8 @@ function setupThread() {
       autoGrow(field);
       if (withReply) signaleEcriture(null);
       const re = withReply && text ? takeReply() : null;
-      push(text, btn, onDone, re);
+      if (field === quickInput && text) envoieReaction(text, btn, onDone);
+      else push(text, btn, onDone, re);
     }
     btn.addEventListener("click", send);
     field.addEventListener("input", () => {
@@ -2373,6 +2383,18 @@ function setupThread() {
     field.addEventListener("keydown", e => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
     });
+  }
+
+  /* « Réagir » (résultat du jour) : le premier message de la journée de
+     chacun rappelle la question dans le fil, rq = {d: jour, t: question}.
+     reagir/<jour>/<qui> marque ce premier message. */
+  function envoieReaction(text, btn, onDone) {
+    btn.disabled = true;
+    const question = document.getElementById("question-text").textContent;
+    db.ref(`${SECRET_PATH}/reagir/${jourCourant}/${ME}`)
+      .transaction(deja => (deja ? undefined : true))
+      .then(r => r.committed ? { d: jourCourant, t: question } : null, () => null)
+      .then(rq => push(text, btn, onDone, null, rq));
   }
 
   wireInput(input, sendBtn, null, true);
@@ -2891,6 +2913,20 @@ function setupThread() {
           showOriginal(m.re.k);
         });
         bubble.appendChild(quote);
+      }
+      if (m.rq && m.rq.t) {
+        // Rappel de la question : le résultat du jour s'ouvre d'un toucher
+        const rappel = document.createElement("div");
+        rappel.className = "msg-quote resultat";
+        rappel.textContent = m.rq.t;
+        rappel.addEventListener("click", e => {
+          e.stopPropagation();
+          if (m.rq.d === jourCourant) {
+            selectTab(tabToday);
+            window.scrollTo(0, 0);
+          }
+        });
+        bubble.appendChild(rappel);
       }
       if (m.gif) {
         bubble.classList.add("gif");
