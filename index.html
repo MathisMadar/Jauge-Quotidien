@@ -20,7 +20,7 @@
     /* Flèche de réponse dessinée : le caractère ↩ devient un emoji
        sur fond gris sur iPhone. Teinte donnée par background-color. */
     --reply-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 17 4 12 9 7'/%3E%3Cpath d='M20 18v-2a4 4 0 0 0-4-4H4'/%3E%3C/svg%3E");
-    --result-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 20v-7M12 20V5M18 20v-10'/%3E%3C/svg%3E");
+    --result-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='4' width='20' height='6.5' rx='3.25' fill='%23FF6F59'/%3E%3Crect x='2' y='13.5' width='13' height='6.5' rx='3.25' fill='%232EC4B6'/%3E%3C/svg%3E");
   }
 
   * { box-sizing: border-box; }
@@ -380,10 +380,12 @@
     mask: var(--reply-icon) center / contain no-repeat;
   }
 
-  /* Réaction envoyée depuis le résultat du jour : icône de graphique */
+  /* Réaction envoyée depuis le résultat du jour : les deux barres de
+     comparaison, aux couleurs de Clara et de Mathis */
   .msg-quote.resultat::before {
-    -webkit-mask-image: var(--result-icon);
-    mask-image: var(--result-icon);
+    -webkit-mask: none;
+    mask: none;
+    background: var(--result-icon) center / contain no-repeat;
   }
 
   .msg.settling { transition: transform 180ms ease; }
