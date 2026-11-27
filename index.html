@@ -1775,39 +1775,39 @@ const QUESTIONS = [
   "As-tu bien mangé aujourd'hui ?",
   "Quel est ton niveau d'optimisme ?",
   "As-tu envie qu'on se voie bientôt ?",
-  "Quelle est ton humeur générale ?",
+  "As-tu envie de passer la soirée sous un plaid ?",
   "Quel est ton niveau de calme ?",
-  "Es-tu en paix avec toi même ?",
-  "Es-tu gentille aujourd'hui ?",
-  "As-tu envie de faire quelque chose de nouveau ?",
-  "Quel est ton niveau de confiance aujourd'hui ?",
-  "Quel est ton niveau de curiosité ?",
-  "As-tu eu le temps de souffler aujourd'hui ?",
-  "As-tu envie de rester seule aujourd'hui ?",
-  "Quel est ton niveau de satisfaction général ?",
+  "As-tu envie d'une soupe bien chaude ce soir ?",
+  "Dure semaine ?",
+  "Envie d'une fondue ?",
+  "Quel est ton niveau d'envie de décorer un sapin ?",
+  "Quel est ton niveau d'envie d'un bain chaud ?",
+  "Quel est ton niveau de motivation pour sortir dans le froid ?",
+  "As-tu envie d'aller au marché de Noël ?",
+  "As-tu froid aujourd'hui ?",
   "Quel est ton niveau de gourmandise aujourd'hui ?",
-  "As-tu envie de rire aujourd'hui ?",
-  "Quel est ton niveau de fatigue mentale ?",
-  "Avais-tu envie de rester sous la couette ?",
+  "As-tu envie de faire un bonhomme de neige ?",
+  "As-tu envie de faire du patin à glace ?",
+  "As-tu déjà une idée de ton cadeau de Noël rêvé ?",
   "As-tu envie de sortir prendre l'air ?",
-  "Tu veux un câlin ?",
+  "As-tu envie d'écouter des chansons de Noël ?",
   "Veux tu un câlin de la part de Mathis Madag ?",
-  "As-tu envie de cuisiner quelque chose aujourd'hui ?",
-  "As-tu envie de faire une pause dans ta journée ?",
-  "Quel est ton niveau d'impatience aujourd'hui ?",
+  "As-tu envie d'hiberner jusqu'au printemps ?",
+  "Quel est ton niveau d'envie de regarder un film de Noël ?",
+  "As-tu envie de faire des biscuits de Noël ?",
   "As-tu envie d'écouter de la musique aujourd'hui ?",
-  "Quel est ton niveau de nostalgie ?",
+  "As-tu fini tes cadeaux de Noël ?",
   "As-tu envie de lire quelque chose aujourd'hui ?",
-  "As-tu envie de dormir tôt ce soir ?",
+  "Quel est ton niveau d'envie de chocolat de Noël ?",
   "Quel est ton niveau de sérénité ?",
   "Quel est ton niveau d'appétit ?",
-  "As-tu envie de voyager en ce moment ?",
+  "As-tu envie de skier ? Snowboarder ?",
   "Ta journée a-t-elle été chargée ?",
   "Quel est ton niveau de distraction ?",
   "Note mon niveau de danse",
-  "Quel est ton niveau d'énergie sociale ?",
-  "As-tu passé un bon moment aujourd'hui ?",
-  "Comment tu te sens aujourd'hui ?",
+  "As-tu des bonnes résolutions en tête pour l'année prochaine ?",
+  "Comment s'est passé ton réveillon ?",
+  "Prête pour cette nouvelle année ?",
   "Ton réveil a-t-il été difficile ?",
   "Nos discussions me manquent mais savoir que tu réponds encore à la question du jour me fait du bien",
   "Est-ce que ton esprit divague aujourd'hui ?",
@@ -1832,7 +1832,29 @@ const QUESTIONS = [
   "Quel est ton niveau de bavardage aujourd'hui ?",
   "Quel est ton niveau d'organisation aujourd'hui ?",
   "As-tu envie de faire du sport cette semaine ?",
-  "Es-tu contente de ce que tu as fait aujourd'hui ?"
+  "Es-tu contente de ce que tu as fait aujourd'hui ?",
+  "Quelle est ton humeur générale ?",
+  "Es-tu en paix avec toi même ?",
+  "Es-tu gentille aujourd'hui ?",
+  "As-tu envie de faire quelque chose de nouveau ?",
+  "Quel est ton niveau de confiance aujourd'hui ?",
+  "Quel est ton niveau de curiosité ?",
+  "As-tu eu le temps de souffler aujourd'hui ?",
+  "As-tu envie de rester seule aujourd'hui ?",
+  "Quel est ton niveau de satisfaction général ?",
+  "As-tu envie de rire aujourd'hui ?",
+  "Quel est ton niveau de fatigue mentale ?",
+  "Avais-tu envie de rester sous la couette ?",
+  "Tu veux un câlin ?",
+  "As-tu envie de cuisiner quelque chose aujourd'hui ?",
+  "As-tu envie de faire une pause dans ta journée ?",
+  "Quel est ton niveau d'impatience aujourd'hui ?",
+  "Quel est ton niveau de nostalgie ?",
+  "As-tu envie de dormir tôt ce soir ?",
+  "As-tu envie de voyager en ce moment ?",
+  "Quel est ton niveau d'énergie sociale ?",
+  "As-tu passé un bon moment aujourd'hui ?",
+  "Comment tu te sens aujourd'hui ?"
 ];
 
 function dayOfYear(date) {
@@ -1853,7 +1875,7 @@ function dateKey(date) {
 
 // Décalage de la rotation. À recalculer à chaque ajout de questions,
 // sinon toutes les questions à venir changent de jour.
-const DECALAGE = 70;
+const DECALAGE = 81;
 
 // Questions posées une seule fois, à une date précise.
 // Chaque date spéciale décale la rotation d'un jour au lieu de sauter une question.
@@ -1863,18 +1885,46 @@ const QUESTIONS_SPECIALES = {
 
 function specialesAvant(date) {
   const cle = dateKey(date);
-  return Object.keys(QUESTIONS_SPECIALES).filter(function (k) {
-    return k.slice(0, 4) === cle.slice(0, 4) && k < cle;
-  }).length;
+  return Object.keys(QUESTIONS_SPECIALES).filter(k => k < cle).length;
 }
+
+// Jour n° 1 = 1er janvier 2026, puis le compte continue sans revenir à 1 :
+// la rotation avance d'une question par jour, même au changement d'année
+// (avec le numéro du jour dans l'année, elle sautait des questions).
+function jourAbsolu(date) {
+  const debut = Date.UTC(2026, 0, 0);
+  const current = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((current - debut) / 86400000);
+}
+
+function questionTournante(date) {
+  const n = QUESTIONS.length;
+  const idx = ((jourAbsolu(date) + DECALAGE - specialesAvant(date)) % n + n) % n;
+  return QUESTIONS[idx];
+}
+
+function decaleJours(date, nb) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + nb, 12);
+}
+
+// « Grasse matinée demain ? » se pose toujours un vendredi, quelle que soit
+// la longueur de la liste : la semaine où elle tombe un autre jour (lundi à
+// dimanche), elle échange sa place avec la question de ce vendredi.
+const GRASSE_MATINEE = "Grasse matinée demain ?";
 
 function questionForDate(date) {
   const speciale = QUESTIONS_SPECIALES[dateKey(date)];
   if (speciale) return speciale;
 
-  const n = QUESTIONS.length;
-  const idx = ((dayOfYear(date) + DECALAGE - specialesAvant(date)) % n + n) % n;
-  return QUESTIONS[idx];
+  const q = questionTournante(date);
+  const jour = (date.getDay() + 6) % 7; // 0 = lundi, 4 = vendredi
+  if (jour !== 4) {
+    return q === GRASSE_MATINEE ? questionTournante(decaleJours(date, 4 - jour)) : q;
+  }
+  for (let i = 0; i < 7; i++) {
+    if (i !== 4 && questionTournante(decaleJours(date, i - 4)) === GRASSE_MATINEE) return GRASSE_MATINEE;
+  }
+  return q;
 }
 
 function showError(msg) {
