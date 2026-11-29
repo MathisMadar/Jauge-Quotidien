@@ -1774,7 +1774,7 @@ const QUESTIONS = [
   "Quel est ton niveau de patience aujourd'hui ?",
   "As-tu bien mangé aujourd'hui ?",
   "Quel est ton niveau d'optimisme ?",
-  "As-tu envie qu'on se voie bientôt ?",
+  "Penses-tu être quelqu'un de bien ?",
   "As-tu envie de passer la soirée sous un plaid ?",
   "Quel est ton niveau de calme ?",
   "As-tu envie d'une soupe bien chaude ce soir ?",
@@ -1854,7 +1854,8 @@ const QUESTIONS = [
   "As-tu envie de voyager en ce moment ?",
   "Quel est ton niveau d'énergie sociale ?",
   "As-tu passé un bon moment aujourd'hui ?",
-  "Comment tu te sens aujourd'hui ?"
+  "Comment tu te sens aujourd'hui ?",
+  "As-tu envie qu'on se voie bientôt ?"
 ];
 
 function dayOfYear(date) {
@@ -1875,7 +1876,7 @@ function dateKey(date) {
 
 // Décalage de la rotation. À recalculer à chaque ajout de questions,
 // sinon toutes les questions à venir changent de jour.
-const DECALAGE = 81;
+const DECALAGE = 85;
 
 // Questions posées une seule fois, à une date précise.
 // Chaque date spéciale décale la rotation d'un jour au lieu de sauter une question.
