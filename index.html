@@ -1775,7 +1775,7 @@ const QUESTIONS = [
   "As-tu bien mangé aujourd'hui ?",
   "Quel est ton niveau d'optimisme ?",
   "Penses-tu être quelqu'un de bien ?",
-  "As-tu envie de passer la soirée sous un plaid ?",
+  "Penses-tu être quelqu'un de bien ? (deuxième essai)",
   "Il faut qu'on mette nos super chaussettes Uniqlo en même temps !",
   "As-tu envie d'une soupe bien chaude ce soir ?",
   "Dure semaine ?",
@@ -1789,7 +1789,7 @@ const QUESTIONS = [
   "As-tu envie de faire un bonhomme de neige ?",
   "As-tu envie de faire du patin à glace ?",
   "As-tu déjà une idée de ton cadeau de Noël rêvé ?",
-  "As-tu envie de sortir prendre l'air ?",
+  "As-tu envie de passer la soirée sous un plaid ?",
   "As-tu envie d'écouter des chansons de Noël ?",
   "Veux tu un câlin de la part de Mathis Madag ?",
   "As-tu envie d'hiberner jusqu'au printemps ?",
@@ -1856,7 +1856,8 @@ const QUESTIONS = [
   "As-tu passé un bon moment aujourd'hui ?",
   "Comment tu te sens aujourd'hui ?",
   "As-tu envie qu'on se voie bientôt ?",
-  "Quel est ton niveau de calme ?"
+  "Quel est ton niveau de calme ?",
+  "As-tu envie de sortir prendre l'air ?"
 ];
 
 function dayOfYear(date) {
@@ -1877,7 +1878,7 @@ function dateKey(date) {
 
 // Décalage de la rotation. À recalculer à chaque ajout de questions,
 // sinon toutes les questions à venir changent de jour.
-const DECALAGE = 89;
+const DECALAGE = 93;
 
 // Questions posées une seule fois, à une date précise.
 // Chaque date spéciale décale la rotation d'un jour au lieu de sauter une question.
