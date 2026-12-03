@@ -281,6 +281,22 @@
      Se réduit à zéro dès que le contenu dépasse, sans rogner le haut. */
   .thread-spacer { flex: 1 0 0; min-height: 0; }
 
+  /* En haut du fil : charge le paquet de messages précédent */
+  .thread-older {
+    align-self: center;
+    flex-shrink: 0;
+    margin: 2px 0 6px;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: none;
+    color: var(--text-soft);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .thread-older.erreur { color: var(--a-color); border-color: var(--a-color); }
+
   .msg {
     max-width: 78%;
     padding: 7px 10px;
@@ -2889,6 +2905,27 @@ function setupThread() {
   let toutCharge = false; // plus rien d'ancien à charger
   let chargement = null;  // chargement d'anciens messages en cours
 
+  // Bouton en haut du fil : le chargement ne dépend plus seulement du geste
+  // de défilement (sur iPhone, il ne se déclenchait plus après un paquet)
+  const boutonAnciens = document.createElement("button");
+  boutonAnciens.type = "button";
+  boutonAnciens.className = "thread-older";
+  boutonAnciens.textContent = "Messages précédents";
+  boutonAnciens.addEventListener("click", e => {
+    e.stopPropagation();
+    chargePlusAnciens();
+  });
+
+  function majBoutonAnciens(etat, detail) {
+    if (toutCharge) { boutonAnciens.remove(); return; }
+    if (!boutonAnciens.isConnected) list.querySelector(".thread-spacer").after(boutonAnciens);
+    boutonAnciens.classList.toggle("erreur", etat === "erreur");
+    boutonAnciens.disabled = etat === "chargement";
+    boutonAnciens.textContent = etat === "chargement" ? "Chargement…"
+      : etat === "erreur" ? "Réessayer (" + detail + ")"
+      : "Messages précédents";
+  }
+
   function dayLabel(m) {
     const d = m.ts ? new Date(m.ts) : new Date();
     return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
@@ -3071,6 +3108,7 @@ function setupThread() {
     if (!m || !m.t || nodes[snap.key]) return;
     empty.style.display = "none";
     if (oldestKey === null || snap.key < oldestKey) oldestKey = snap.key;
+    if (!boutonAnciens.isConnected) majBoutonAnciens();
     const enBas = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
 
     const label = dayLabel(m);
@@ -3095,7 +3133,10 @@ function setupThread() {
   function chargePlusAnciens() {
     if (chargement || toutCharge || oldestKey === null) return chargement || Promise.resolve();
     const avant = oldestKey;
-    chargement = msgsRef.orderByKey().endBefore(avant).limitToLast(PAQUET).once("value")
+    majBoutonAnciens("chargement");
+    // Une requête qui ne répond pas ne doit pas bloquer les suivantes
+    const delai = new Promise((_, refus) => setTimeout(() => refus(new Error("pas de réponse")), 15000));
+    chargement = Promise.race([msgsRef.orderByKey().endBefore(avant).limitToLast(PAQUET).once("value"), delai])
       .then(snap => {
         const batch = [];
         snap.forEach(c => { batch.push([c.key, c.val()]); });
@@ -3113,12 +3154,12 @@ function setupThread() {
         // Hauteur mesurée avant tout changement, pour garder la vue en place
         const hauteurAvant = list.scrollHeight;
         // Même jour de part et d'autre : un seul séparateur
-        const spacer = list.querySelector(".thread-spacer");
-        const premier = spacer.nextElementSibling;
+        const ancre = boutonAnciens.isConnected ? boutonAnciens : list.querySelector(".thread-spacer");
+        const premier = ancre.nextElementSibling;
         if (premier && premier.classList.contains("day-separator") && premier.textContent === label) {
           premier.remove();
         }
-        spacer.after(frag);
+        ancre.after(frag);
         list.scrollTop += list.scrollHeight - hauteurAvant;
         oldestKey = batch[0][0];
         // Toujours près du haut (lancer rapide) : le paquet suivant
@@ -3128,7 +3169,11 @@ function setupThread() {
         msgsRef.orderByKey().startAt(batch[0][0]).endAt(batch[batch.length - 1][0])
           .on("child_changed", onChanged);
       })
-      .catch(err => showError("Anciens messages non chargés : " + err.message))
+      .then(() => majBoutonAnciens())
+      .catch(err => {
+        showError("Anciens messages non chargés : " + err.message);
+        majBoutonAnciens("erreur", err.message);
+      })
       .finally(() => { chargement = null; });
     return chargement;
   }
