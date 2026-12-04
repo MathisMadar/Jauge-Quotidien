@@ -1138,6 +1138,53 @@
 
   .cam-shutter:active span { transform: scale(0.86); background: rgba(255,255,255,0.4); }
 
+  /* Mode vidéo : disque rouge, carré pendant l'enregistrement */
+  .cam-shutter.video span { background: #FF3B30; }
+  .cam-shutter.video.rec span { width: 28px; height: 28px; border-radius: 7px; }
+
+  /* Photo | Vidéo, au-dessus du déclencheur */
+  .cam-mode {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(116px + env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: center;
+    gap: 22px;
+    z-index: 3;
+  }
+
+  .cam-mode button {
+    border: none;
+    background: none;
+    padding: 4px 2px;
+    color: rgba(255,255,255,0.6);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    cursor: pointer;
+  }
+
+  .cam-mode button.on { color: #FFD66B; }
+
+  /* Durée de l'enregistrement en cours */
+  .cam-timer {
+    position: absolute;
+    left: 50%;
+    top: calc(22px + env(safe-area-inset-top));
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: rgba(255,59,48,0.85);
+    color: #fff;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    z-index: 3;
+  }
+
   .cam-send {
     width: 54px;
     height: 54px;
@@ -1233,6 +1280,17 @@
   .photo-viewer img {
     max-width: 100%;
     max-height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  /* Vidéo et son texte, superposés et cadrés de la même façon */
+  .photo-viewer video,
+  .photo-viewer canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
     pointer-events: none;
   }
@@ -1543,6 +1601,11 @@
   <div class="cam-hint hidden" id="cam-hint">Touche la photo pour écrire</div>
   <div class="cam-zoom hidden" id="cam-zoom"></div>
   <div class="cam-flash-screen hidden" id="cam-flash-screen"></div>
+  <div class="cam-timer hidden" id="cam-timer">0:00</div>
+  <div class="cam-mode" id="cam-mode">
+    <button type="button" data-mode="photo" class="on">Photo</button>
+    <button type="button" data-mode="video">Vidéo</button>
+  </div>
   <div class="cam-top">
     <button type="button" class="cam-icon" id="cam-close" aria-label="Fermer">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -1563,6 +1626,8 @@
 
 <div id="photo-viewer" class="photo-viewer hidden">
   <img id="photo-img" alt="">
+  <video id="photo-video" class="hidden" playsinline preload="auto"></video>
+  <canvas id="photo-video-text" class="hidden"></canvas>
   <div class="photo-hint" id="photo-hint"></div>
 </div>
 
@@ -1727,12 +1792,12 @@
       <button type="button" class="thread-send" id="rec-send" aria-label="Envoyer le message vocal">&uarr;</button>
     </div>
     <div class="attach-menu" id="attach-menu">
-      <button type="button" id="attach-photo">📷 Photo</button>
+      <button type="button" id="attach-photo">📷 Photo ou vidéo</button>
       <button type="button" id="attach-gallery">🖼️ Galerie</button>
       <button type="button" id="attach-gif">🎞️ GIF</button>
       <button type="button" id="attach-voice">🎤 Message vocal</button>
     </div>
-    <input type="file" id="photo-file" accept="image/*" hidden>
+    <input type="file" id="photo-file" accept="image/*,video/*" hidden>
     <div class="photo-status" id="photo-status"></div>
     <div class="notif-row" id="notif-row">
       <button class="notif-btn" id="notif-btn">Activer les notifications</button>
@@ -1748,6 +1813,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script>
 /* ---------- Configuration ---------- */
 
@@ -1768,6 +1834,8 @@ const NAMES = { A: "Clara", B: "Mathis" };
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
+// Fichiers trop lourds pour la base (vidéos) : Firebase Storage
+const storage = firebase.storage();
 
 /* ---------- Questions (une par jour, rotation annuelle) ---------- */
 
@@ -2492,6 +2560,7 @@ function setupThread() {
 
   function excerpt(m) {
     if (m.ph) return "📷 Photo";
+    if (m.vi) return "🎬 Vidéo";
     if (m.vo) return "🎤 Message vocal";
     if (m.gif) return "🎞️ GIF";
     return m.t.length > 80 ? m.t.slice(0, 79) + "…" : m.t;
@@ -2542,7 +2611,7 @@ function setupThread() {
 
   function canEdit(el) {
     const m = el && el.m;
-    return !!m && m.u === ME && !m.ph && !m.vo && !m.gif && !m.ed && !!m.ts
+    return !!m && m.u === ME && !m.ph && !m.vi && !m.vo && !m.gif && !m.ed && !!m.ts
       && Date.now() + serverOffset - m.ts < DELAI_CORRECTION;
   }
 
@@ -3001,7 +3070,7 @@ function setupThread() {
     const bubble = document.createElement("div");
     bubble.className = "msg " + side;
     let textNode = null;
-    if (m.ph) {
+    if (m.ph || m.vi) {
       bubble.classList.add("photo");
     } else {
       if (m.re && m.re.t) {
@@ -3064,14 +3133,16 @@ function setupThread() {
       ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
       : "";
 
-    nodes[key] = { bubble, reactions, time, textNode, m: { u: m.u, t: m.t, ph: m.ph, vo: m.vo, gif: m.gif, ts: m.ts, ed: m.ed } };
+    nodes[key] = { bubble, reactions, time, textNode, m: { u: m.u, t: m.t, ph: m.ph, vi: m.vi, tx: m.tx, vo: m.vo, gif: m.gif, ts: m.ts, ed: m.ed } };
     if (m.ed) renderEdited(key, m);
     if (m.vo) renderVoice(key, m);
-    if (m.ph) {
-      renderPhoto(key, m);
+    if (m.ph || m.vi) {
+      if (m.vi) renderVideo(key, m);
+      else renderPhoto(key, m);
       wireBubble(bubble, key, time, () => {
-        if (bubble.classList.contains("openable")) openPhoto(key);
-        else time.classList.toggle("visible");
+        if (!bubble.classList.contains("openable")) time.classList.toggle("visible");
+        else if (m.vi) openVideo(key);
+        else openPhoto(key);
       });
     } else {
       wireBubble(bubble, key, time);
@@ -3096,6 +3167,7 @@ function setupThread() {
     if (!m || !nodes[snap.key]) return;
     renderReactions(snap.key, m.r);
     if (m.ph) renderPhoto(snap.key, m);
+    if (m.vi) renderVideo(snap.key, m);
     if (m.vo && m.ex) renderVoice(snap.key, m);
     nodes[snap.key].m.ts = m.ts;
     if (m.ed) renderEdited(snap.key, m);
@@ -3239,6 +3311,64 @@ function setupThread() {
     el.bubble.classList.toggle("openable", !mine && !m.ex && vues < 2);
   }
 
+  /* --- Vidéos éphémères ---
+     Même principe que les photos (une ouverture plus un « revoir », 7 jours
+     au plus), mais le fichier est dans Firebase Storage (videos/<clé>.<ext>)
+     et la base garde videos/<clé> = {p: chemin, ts}. 30 s au plus. Le texte
+     n'est pas incrusté : il est gardé dans le message (tx) et dessiné
+     par-dessus à la lecture. */
+
+  const videosRef = db.ref(`${SECRET_PATH}/videos`);
+  const VIDEO_MAX = 30;                      // secondes
+  const VIDEO_MAX_OCTETS = 50 * 1024 * 1024;  // même limite que les règles de Storage
+
+  function renderVideo(msgKey, m) {
+    const el = nodes[msgKey];
+    if (!el) return;
+    const vues = m.vues || 0;
+    const mine = m.u === ME;
+    let label;
+    if (m.ex) label = "🎬 Vidéo expirée";
+    else if (vues >= 2) label = "🎬 Vidéo vue";
+    else if (mine) label = vues === 1 ? "🎬 Vidéo ouverte" : "🎬 Vidéo envoyée";
+    else label = vues === 1 ? "🎬 Toucher pour revoir" : "🎬 Vidéo · toucher pour ouvrir";
+    el.bubble.textContent = label;
+    el.bubble.classList.toggle("openable", !mine && !m.ex && vues < 2);
+  }
+
+  function envoieVideo(clip, tx) {
+    if (clip.blob.size > VIDEO_MAX_OCTETS) {
+      setPhotoStatus("Vidéo trop lourde : 50 Mo au plus.", true);
+      return Promise.resolve();
+    }
+    photoBtn.disabled = true;
+    const key = msgsRef.push().key;
+    const type = clip.blob.type || "video/mp4";
+    const ext = /webm/.test(type) ? "webm" : /quicktime/.test(type) ? "mov" : "mp4";
+    const chemin = `videos/${key}.${ext}`;
+    const now = firebase.database.ServerValue.TIMESTAMP;
+    setPhotoStatus("Envoi de la vidéo… 0 %");
+    const tache = storage.ref(chemin).put(clip.blob, { contentType: type });
+    tache.on("state_changed", snap => {
+      const pc = Math.round(100 * snap.bytesTransferred / (snap.totalBytes || 1));
+      setPhotoStatus(`Envoi de la vidéo… ${pc} %`);
+    }, () => {});
+    // Le fichier d'abord, puis sa trace (nettoyage à 7 jours), puis le message
+    return tache
+      .then(() => videosRef.child(key).set({ p: chemin, ts: now }))
+      .then(() => {
+        const msg = { u: ME, t: "🎬 Vidéo", vi: 1, dur: clip.dur, ts: now };
+        if (tx) msg.tx = tx;
+        return msgsRef.child(key).set(msg);
+      })
+      .then(() => setPhotoStatus(""))
+      .catch(err => setPhotoStatus("Vidéo non envoyée : " + err.message, true))
+      .finally(() => {
+        photoBtn.disabled = false;
+        URL.revokeObjectURL(clip.url);
+      });
+  }
+
   // Charge une photo de la galerie, réduite à 1280 px au plus
   function fileToCanvas(file) {
     return new Promise((resolve, reject) => {
@@ -3348,6 +3478,11 @@ function setupThread() {
   let camTextRect = null;               // texte affiché, en pixels de la photo
   let camSource = "camera"; // "camera" ou "gallery"
   let camZoom = null;       // {min, max, cur} si la caméra accepte le zoom
+  let camMode = "photo";    // "photo" ou "video"
+  let camRec = null;        // enregistrement vidéo en cours
+  let camClip = null;       // vidéo à envoyer : {blob, url, dur}
+  const camModeBar = document.getElementById("cam-mode");
+  const camTimer = document.getElementById("cam-timer");
 
   function stopCamera() {
     camZoom = null;
@@ -3359,7 +3494,8 @@ function setupThread() {
 
   function updateFlashButton() {
     // Caméra avant : flash écran, toujours possible. Arrière : selon la lampe
-    const possible = camFacing === "user" || camTorch;
+    // En vidéo, pas de flash écran : seulement la lampe
+    const possible = (camFacing === "user" && camMode === "photo") || camTorch;
     if (!possible) camFlashOn = false;
     camFlash.classList.toggle("hidden", !possible);
     camFlash.classList.toggle("on", camFlashOn);
@@ -3377,7 +3513,7 @@ function setupThread() {
     navigator.mediaDevices.getUserMedia({
       // 4:3 = format natif du capteur ; un autre format est un recadrage
       video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
-      audio: false
+      audio: camMode === "video" // le son seulement pour les vidéos
     }).then(stream => {
       if (cam.classList.contains("hidden")) { stream.getTracks().forEach(t => t.stop()); return; }
       camStream = stream;
@@ -3399,10 +3535,30 @@ function setupThread() {
     });
   }
 
+  // Vidéo en revue : on revient au flux de la caméra
+  function videRevueVideo() {
+    if (camClip) URL.revokeObjectURL(camClip.url);
+    camClip = null;
+    camVideo.pause();
+    camVideo.removeAttribute("src");
+    camVideo.loop = false;
+    camVideo.muted = true;
+  }
+
+  function majModeCamera() {
+    camModeBar.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === camMode));
+    camShutter.classList.toggle("video", camMode === "video");
+    camShutter.setAttribute("aria-label", camMode === "video" ? "Filmer" : "Prendre la photo");
+  }
+
   function showLive() {
+    arreteVideo(true);
+    videRevueVideo();
     camBase = null;
     camText = "";
     camTextPos = { x: 0.5, y: 0.5 };
+    camModeBar.classList.remove("hidden");
+    majModeCamera();
     camShot.classList.add("hidden");
     camHint.classList.add("hidden");
     camTextEdit.classList.add("hidden");
@@ -3415,24 +3571,33 @@ function setupThread() {
 
   function openCamera() {
     camSource = "camera";
+    camMode = "photo"; // le micro n'est demandé qu'en passant en vidéo
     cam.classList.remove("hidden");
     showLive();
   }
 
   function closeCamera() {
+    arreteVideo(true);
     stopCamera();
+    videRevueVideo();
+    camTimer.classList.add("hidden");
     camTextInput.blur();
     cam.classList.add("hidden");
     camBase = null;
   }
 
-  // Revue de la photo (prise ou choisie) avant l'envoi
-  function showReview(canvas) {
-    stopCamera();
+  // Revue de la photo (prise ou choisie) avant l'envoi. Pour une vidéo,
+  // canvas est une plaque transparente à sa taille : le texte s'y écrit
+  // et s'y déplace comme sur une photo, la vidéo tourne derrière.
+  function showReview(canvas, video = false) {
+    if (!video) stopCamera();
     camBase = canvas;
     camText = "";
     camTextPos = { x: 0.5, y: 0.5 };
-    camVideo.classList.add("hidden");
+    camModeBar.classList.add("hidden");
+    camTimer.classList.add("hidden");
+    camHint.textContent = video ? "Touche la vidéo pour écrire" : "Touche la photo pour écrire";
+    camVideo.classList.toggle("hidden", !video);
     camMsg.classList.add("hidden");
     camShutter.classList.add("hidden");
     camFlip.classList.add("hidden");
@@ -3490,7 +3655,102 @@ function setupThread() {
     if (frame) showReview(frame);
   }
 
-  camShutter.addEventListener("click", takePhoto);
+  camShutter.addEventListener("click", () => {
+    if (camMode === "photo") takePhoto();
+    else if (camRec) arreteVideo(false);
+    else demarreVideo();
+  });
+
+  function demarreVideo() {
+    if (!camStream || camRec) return;
+    if (!window.MediaRecorder) {
+      camMsg.querySelector("span").textContent = "La vidéo n'est pas disponible sur cet appareil.";
+      camMsg.classList.remove("hidden");
+      return;
+    }
+    const mime = ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+      .find(t => MediaRecorder.isTypeSupported(t));
+    const options = { videoBitsPerSecond: 2500000, audioBitsPerSecond: 64000 };
+    if (mime) options.mimeType = mime;
+    let recorder;
+    try { recorder = new MediaRecorder(camStream, options); }
+    catch (e) { recorder = new MediaRecorder(camStream); }
+    const r = { recorder, chunks: [], start: Date.now(), fin: 0, annule: false };
+    camRec = r;
+    const track = camStream.getVideoTracks()[0];
+    const lampe = camFlashOn && camTorch && camFacing === "environment";
+    if (lampe) track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
+    recorder.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); };
+    recorder.onstop = () => {
+      clearInterval(r.timer);
+      if (camRec === r) camRec = null;
+      if (lampe) track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+      camTimer.classList.add("hidden");
+      camShutter.classList.remove("rec");
+      camFlip.style.visibility = "";
+      camModeBar.classList.remove("hidden");
+      if (r.annule) return;
+      const dur = Math.min(VIDEO_MAX, Math.round(((r.fin || Date.now()) - r.start) / 1000));
+      const blob = new Blob(r.chunks, { type: recorder.mimeType || mime || "video/mp4" });
+      if (dur < 1 || !blob.size) return; // trop court : on reste en direct
+      showVideoReview(blob, dur);
+    };
+    recorder.start(1000);
+    camShutter.classList.add("rec");
+    camFlip.style.visibility = "hidden"; // garde sa place : le déclencheur reste centré
+    camModeBar.classList.add("hidden");
+    camTimer.textContent = "0:00";
+    camTimer.classList.remove("hidden");
+    r.timer = setInterval(() => {
+      const sec = (Date.now() - r.start) / 1000;
+      camTimer.textContent = formatDuree(Math.min(sec, VIDEO_MAX));
+      if (sec >= VIDEO_MAX) arreteVideo(false);
+    }, 200);
+  }
+
+  // annule : enregistrement jeté (fermeture, retour)
+  function arreteVideo(annule) {
+    const r = camRec;
+    if (!r) return;
+    r.annule = annule;
+    r.fin = Date.now();
+    if (r.recorder.state !== "inactive") r.recorder.stop();
+  }
+
+  // Revue d'une vidéo (filmée ou de la galerie) : lecture en boucle,
+  // avec le son si l'iPhone l'accepte
+  function showVideoReview(blob, dur) {
+    stopCamera();
+    videRevueVideo();
+    camClip = { blob, dur, url: URL.createObjectURL(blob) };
+    camBase = null;
+    camVideo.classList.remove("mirror");
+    camVideo.srcObject = null;
+    camVideo.loop = true;
+    camVideo.muted = false;
+    camVideo.src = camClip.url;
+    camVideo.play().catch(() => { camVideo.muted = true; camVideo.play().catch(() => {}); });
+  }
+
+  camVideo.addEventListener("loadedmetadata", () => {
+    if (!camClip || camBase) return;
+    const vw = camVideo.videoWidth, vh = camVideo.videoHeight;
+    if (!vw || !vh) return;
+    const r = Math.min(1, 1280 / Math.max(vw, vh));
+    const plaque = document.createElement("canvas");
+    plaque.width = Math.round(vw * r);
+    plaque.height = Math.round(vh * r);
+    showReview(plaque, true);
+  });
+
+  camModeBar.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || camRec || b.dataset.mode === camMode) return;
+    camMode = b.dataset.mode;
+    majModeCamera();
+    updateFlashButton();
+    startCamera(); // le micro n'est demandé qu'en mode vidéo
+  });
 
   // Pincement à deux doigts sur l'image en direct : zoom de la caméra
   const camZoomLabel = document.getElementById("cam-zoom");
@@ -3632,6 +3892,14 @@ function setupThread() {
   camSend.addEventListener("click", () => {
     if (!camBase) return;
     endTextEdit();
+    if (camClip) {
+      const clip = camClip;
+      camClip = null; // l'adresse locale sert jusqu'à la fin de l'envoi
+      const tx = camText ? { t: camText, x: camTextPos.x, y: camTextPos.y } : null;
+      closeCamera();
+      envoieVideo(clip, tx);
+      return;
+    }
     const final = document.createElement("canvas");
     final.width = camBase.width;
     final.height = camBase.height;
@@ -4055,12 +4323,44 @@ function setupThread() {
     const file = photoFile.files && photoFile.files[0];
     photoFile.value = "";
     if (!file) return;
+    if (/^video\//.test(file.type) || /\.(mov|mp4|m4v|webm)$/i.test(file.name)) {
+      chargeVideoGalerie(file);
+      return;
+    }
     fileToCanvas(file).then(canvas => {
       camSource = "gallery";
       cam.classList.remove("hidden");
       showReview(canvas);
     }).catch(err => setPhotoStatus("Photo illisible : " + err.message, true));
   });
+
+  // Vidéo de la galerie : 30 s et 50 Mo au plus, sans recompression
+  function chargeVideoGalerie(file) {
+    if (file.size > VIDEO_MAX_OCTETS) {
+      setPhotoStatus("Vidéo trop lourde : 50 Mo au plus.", true);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.muted = true;
+    v.onloadedmetadata = () => {
+      const d = v.duration;
+      URL.revokeObjectURL(url);
+      if (isFinite(d) && d > VIDEO_MAX + 0.5) {
+        setPhotoStatus("Vidéo trop longue : 30 secondes au plus.", true);
+        return;
+      }
+      camSource = "gallery";
+      cam.classList.remove("hidden");
+      showVideoReview(file, isFinite(d) ? Math.max(1, Math.round(d)) : 0);
+    };
+    v.onerror = () => {
+      URL.revokeObjectURL(url);
+      setPhotoStatus("Vidéo illisible sur cet appareil.", true);
+    };
+    v.src = url;
+  }
 
   function openPhoto(msgKey) {
     if (photoBusy) return;
@@ -4093,10 +4393,99 @@ function setupThread() {
     .finally(() => { photoBusy = false; });
   }
 
-  viewer.addEventListener("click", e => {
-    e.stopPropagation();
+  const viewerVideo = document.getElementById("photo-video");
+  const viewerTexte = document.getElementById("photo-video-text");
+  let videoASupprimer = null; // dernière vue : fichier supprimé à la fermeture
+  let videoTx = null;
+
+  function openVideo(msgKey) {
+    if (photoBusy) return;
+    photoBusy = true;
+    setPhotoStatus("");
+    // iOS refuse le son après une attente réseau : on « débloque » la
+    // lecture pendant le toucher, puis on charge la vraie vidéo
+    viewerVideo.muted = false;
+    viewerVideo.src = SILENCE;
+    viewerVideo.play().catch(() => {});
+
+    videosRef.child(msgKey).once("value").then(snap => {
+      const v = snap.val();
+      if (!v || !v.p) {
+        setPhotoStatus("Cette vidéo n'est plus disponible.", true);
+        return;
+      }
+      return msgsRef.child(msgKey).child("vues").transaction(current => {
+        const n = current || 0;
+        return n >= 2 ? undefined : n + 1;
+      }).then(result => {
+        if (!result.committed) return;
+        const vues = result.snapshot.val();
+        return storage.ref(v.p).getDownloadURL().then(url => {
+          // Supprimée à la fermeture, pas pendant la lecture
+          videoASupprimer = vues >= 2 ? { key: msgKey, p: v.p } : null;
+          videoTx = (nodes[msgKey] && nodes[msgKey].m.tx) || null;
+          viewerImg.classList.add("hidden");
+          viewerTexte.classList.add("hidden");
+          viewerVideo.classList.remove("hidden");
+          viewerHint.textContent = vues >= 2
+            ? "Dernière vue · toucher pour fermer"
+            : "Toucher pour fermer · tu pourras la revoir une fois";
+          viewerVideo.src = url;
+          viewerVideo.play().catch(() => { viewerHint.textContent = "Toucher pour lancer la vidéo"; });
+          viewer.classList.remove("hidden");
+        });
+      });
+    })
+    .catch(err => setPhotoStatus("Ouverture impossible : " + err.message, true))
+    .finally(() => { photoBusy = false; });
+  }
+
+  // Texte de la vidéo, dessiné comme à l'envoi
+  viewerVideo.addEventListener("loadedmetadata", () => {
+    if (!videoTx || viewerVideo.classList.contains("hidden")) return;
+    const vw = viewerVideo.videoWidth, vh = viewerVideo.videoHeight;
+    if (!vw || !vh) return;
+    const r = Math.min(1, 1280 / Math.max(vw, vh));
+    viewerTexte.width = Math.round(vw * r);
+    viewerTexte.height = Math.round(vh * r);
+    const ctx = viewerTexte.getContext("2d");
+    ctx.clearRect(0, 0, viewerTexte.width, viewerTexte.height);
+    drawPhotoText(ctx, viewerTexte.width, viewerTexte.height, videoTx.t, { x: videoTx.x, y: videoTx.y });
+    viewerTexte.classList.remove("hidden");
+  });
+
+  function fermeViewer() {
     viewer.classList.add("hidden");
     viewerImg.removeAttribute("src");
+    viewerImg.classList.remove("hidden");
+    viewerVideo.pause();
+    viewerVideo.removeAttribute("src");
+    viewerVideo.load();
+    viewerVideo.classList.add("hidden");
+    viewerTexte.classList.add("hidden");
+    videoTx = null;
+    if (videoASupprimer) {
+      const { key, p } = videoASupprimer;
+      videoASupprimer = null;
+      storage.ref(p).delete().catch(() => {});
+      videosRef.child(key).remove();
+    }
+  }
+
+  viewer.addEventListener("click", e => {
+    e.stopPropagation();
+    // Lecture refusée sans geste : le premier toucher la lance
+    const enAttente = !viewerVideo.classList.contains("hidden") && viewerVideo.paused
+      && !viewerVideo.ended && viewerVideo.currentTime === 0;
+    if (enAttente) {
+      viewerVideo.play().then(() => {
+        viewerHint.textContent = videoASupprimer
+          ? "Dernière vue · toucher pour fermer"
+          : "Toucher pour fermer · tu pourras la revoir une fois";
+      }).catch(() => {});
+      return;
+    }
+    fermeViewer();
   });
 
   /* --- Messages vocaux ---
