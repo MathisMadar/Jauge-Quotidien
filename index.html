@@ -1970,6 +1970,13 @@ const QUESTIONS_SPECIALES = {
   "2026-09-21": "As-tu passé un bon anniversaire ?"
 };
 
+// Questions uniques : posées une seule fois, à leur date, sans entrer dans
+// la liste ni décaler la rotation. La question prévue ce jour-là est
+// sautée pour ce tour et revient normalement au tour suivant.
+const QUESTIONS_UNIQUES = {
+  "2026-12-08": "Qu'en as-tu pensé, d'Ottawa ?"
+};
+
 function specialesAvant(date) {
   const cle = dateKey(date);
   return Object.keys(QUESTIONS_SPECIALES).filter(k => k < cle).length;
@@ -2002,6 +2009,8 @@ const GRASSE_MATINEE = "Grasse matinée demain ?";
 function questionForDate(date) {
   const speciale = QUESTIONS_SPECIALES[dateKey(date)];
   if (speciale) return speciale;
+  const unique = QUESTIONS_UNIQUES[dateKey(date)];
+  if (unique) return unique;
 
   const q = questionTournante(date);
   const jour = (date.getDay() + 6) % 7; // 0 = lundi, 4 = vendredi
