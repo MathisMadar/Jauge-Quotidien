@@ -2158,7 +2158,13 @@ const TABS = [
   [tabThread, viewThread]
 ];
 
+// Position du fil quand on quitte l'onglet Discussion, pour en repartir
+let positionFil = null;
+
 function selectTab(activeTab) {
+  if (activeTab !== tabThread && !viewThread.classList.contains("hidden")) {
+    positionFil = document.getElementById("thread-messages").scrollTop;
+  }
   TABS.forEach(([tab, view]) => {
     const on = tab === activeTab;
     tab.classList.toggle("active", on);
@@ -2178,9 +2184,15 @@ tabHistory.addEventListener("click", () => {
 });
 
 tabThread.addEventListener("click", () => {
+  const revient = viewThread.classList.contains("hidden");
   selectTab(tabThread);
   const list = document.getElementById("thread-messages");
-  list.scrollTop = list.scrollHeight;
+  if (revient && positionFil !== null) list.scrollTop = positionFil;
+  // Défilement progressif jusqu'en bas, sur deux écrans au plus : de plus
+  // haut, on saute d'abord à deux écrans du bas
+  const depart = list.scrollHeight - 3 * list.clientHeight;
+  if (list.scrollTop < depart) list.scrollTop = depart;
+  list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
 });
 
 /* ---------- Vue du jour ---------- */
@@ -2983,24 +2995,6 @@ function setupThread() {
   let toutCharge = false; // plus rien d'ancien à charger
   let chargement = null;  // chargement d'anciens messages en cours
 
-  // DIAGNOSTIC TEMPORAIRE (à retirer) : étapes du chargement des anciens
-  // messages, notées dans diag/<qui> pour comprendre le blocage sur iPhone
-  const DIAG_VERSION = "2026-12-09b";
-  const diagRef = db.ref(`${SECRET_PATH}/diag/${ME}`);
-  let diagN = 0;
-  function diag(e, extra) {
-    if (diagN++ > 80) return;
-    const d = {
-      v: DIAG_VERSION, e, t: firebase.database.ServerValue.TIMESTAMP,
-      plusAncien: oldestKey || "", toutCharge, enCours: !!chargement,
-      bouton: boutonAnciens.isConnected,
-      haut: Math.round(list.scrollTop), hauteur: list.scrollHeight, visible: list.clientHeight,
-      messages: Object.keys(nodes).length
-    };
-    if (extra) Object.keys(extra).forEach(k => { if (extra[k] !== undefined) d[k] = extra[k]; });
-    diagRef.push(d).catch(() => {});
-  }
-
   // Bouton en haut du fil : le chargement ne dépend plus seulement du geste
   // de défilement (sur iPhone, il ne se déclenchait plus après un paquet)
   const boutonAnciens = document.createElement("button");
@@ -3009,16 +3003,10 @@ function setupThread() {
   boutonAnciens.textContent = "Messages précédents";
   boutonAnciens.addEventListener("click", e => {
     e.stopPropagation();
-    diag("bouton-touche");
     chargePlusAnciens();
   });
-  diag("demarrage", { ua: navigator.userAgent.slice(0, 160), pwa: !!navigator.standalone });
-  window.addEventListener("error", ev => diag("erreur-js", { m: String(ev.message).slice(0, 200), l: ev.lineno || 0 }));
-  setTimeout(() => diag("apres-5s"), 5000);
-  setTimeout(() => diag("apres-20s"), 20000);
 
   function majBoutonAnciens(etat, detail) {
-    diag("bouton", { etat: etat || "pret", detail: detail || "" });
     if (toutCharge) { boutonAnciens.remove(); return; }
     if (!boutonAnciens.isConnected) list.querySelector(".thread-spacer").after(boutonAnciens);
     boutonAnciens.classList.toggle("erreur", etat === "erreur");
@@ -3236,12 +3224,8 @@ function setupThread() {
 
   // Messages plus anciens, ajoutés au-dessus sans faire sauter la vue
   function chargePlusAnciens() {
-    if (chargement || toutCharge || oldestKey === null) {
-      diag("charge-refuse");
-      return chargement || Promise.resolve();
-    }
+    if (chargement || toutCharge || oldestKey === null) return chargement || Promise.resolve();
     const avant = oldestKey;
-    diag("charge-debut", { avant });
     majBoutonAnciens("chargement");
     // Une requête qui ne répond pas ne doit pas bloquer les suivantes
     const delai = new Promise((_, refus) => setTimeout(() => refus(new Error("pas de réponse")), 15000));
@@ -3249,7 +3233,6 @@ function setupThread() {
       .then(snap => {
         const batch = [];
         snap.forEach(c => { batch.push([c.key, c.val()]); });
-        diag("charge-recu", { recus: batch.length, premier: batch.length ? batch[0][0] : "", dernier: batch.length ? batch[batch.length - 1][0] : "" });
         // Fin de l'historique seulement sur une réponse vide : sur iPhone, un
         // paquet peut revenir avec un message de moins sans être le dernier
         if (!batch.length) { toutCharge = true; return; }
@@ -3282,7 +3265,6 @@ function setupThread() {
       })
       .then(() => majBoutonAnciens())
       .catch(err => {
-        diag("charge-erreur", { m: String(err && err.message).slice(0, 200) });
         showError("Anciens messages non chargés : " + err.message);
         majBoutonAnciens("erreur", err.message);
       })
@@ -3292,12 +3274,8 @@ function setupThread() {
 
   // On charge bien avant d'arriver tout en haut : sur iPhone, une fois en
   // butée, tirer encore ne produit plus d'événement de défilement
-  let diagHaut = 0;
   function verifieHaut() {
-    if (list.scrollTop < Math.max(400, list.clientHeight)) {
-      if (diagHaut++ < 15) diag("haut-atteint");
-      chargePlusAnciens();
-    }
+    if (list.scrollTop < Math.max(400, list.clientHeight)) chargePlusAnciens();
   }
 
   // Le fil rétrécit quand la saisie grandit (ou que la barre de réponse
