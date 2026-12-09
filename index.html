@@ -2985,7 +2985,7 @@ function setupThread() {
 
   // DIAGNOSTIC TEMPORAIRE (à retirer) : étapes du chargement des anciens
   // messages, notées dans diag/<qui> pour comprendre le blocage sur iPhone
-  const DIAG_VERSION = "2026-12-09a";
+  const DIAG_VERSION = "2026-12-09b";
   const diagRef = db.ref(`${SECRET_PATH}/diag/${ME}`);
   let diagN = 0;
   function diag(e, extra) {
@@ -3250,8 +3250,9 @@ function setupThread() {
         const batch = [];
         snap.forEach(c => { batch.push([c.key, c.val()]); });
         diag("charge-recu", { recus: batch.length, premier: batch.length ? batch[0][0] : "", dernier: batch.length ? batch[batch.length - 1][0] : "" });
-        if (batch.length < PAQUET) toutCharge = true;
-        if (!batch.length) return;
+        // Fin de l'historique seulement sur une réponse vide : sur iPhone, un
+        // paquet peut revenir avec un message de moins sans être le dernier
+        if (!batch.length) { toutCharge = true; return; }
 
         const frag = document.createDocumentFragment();
         let label = null;
