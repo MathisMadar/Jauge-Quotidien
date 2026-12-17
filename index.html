@@ -304,7 +304,12 @@
     font-size: 14px;
     line-height: 1.35;
     word-wrap: break-word;
+    /* Les retours à la ligne tapés (Maj + Entrée) restent visibles */
+    white-space: pre-line;
   }
+  /* … seulement pour le texte : le reste de la bulle (citation, lecteur
+     vocal, mention « modifié ») garde la mise en forme habituelle */
+  :where(.msg) > * { white-space: normal; }
 
   .msg.mine {
     align-self: flex-end;
