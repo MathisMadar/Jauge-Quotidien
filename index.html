@@ -1892,21 +1892,21 @@ const QUESTIONS = [
   "As-tu envie de skier ? Snowboarder ?",
   "Ta journée a-t-elle été chargée ?",
   "Quel est ton niveau de distraction ?",
-  "Note mon niveau de danse",
+  "Quel est ton niveau de créativité ?",
   "As-tu des bonnes résolutions en tête pour l'année prochaine ?",
   "Comment s'est passé ton réveillon ?",
   "Prête pour cette nouvelle année ?",
   "Ton réveil a-t-il été difficile ?",
   "Nos discussions me manquent mais savoir que tu réponds encore à la question du jour me fait du bien",
   "Est-ce que ton esprit divague aujourd'hui ?",
-  "À quel point es-tu râleuse aujourd'hui ?",
+  "Comment s'est passée ta petite journée ?",
   "Es-tu heureuse ?",
   "Es-tu fière de toi ?",
   "As-tu foi en l'humanité ?",
   "As-tu envie de sortir ce soir ?",
   "As-tu regardé ce que je t'ai conseillé sur la note ?",
   "Quel est ton niveau de tendresse aujourd'hui ?",
-  "Quel est ton niveau de créativité ?",
+  "Note mon niveau de danse",
   "As-tu été productive aujourd'hui ?",
   "Grasse matinée demain ?",
   "As-tu pris soin de toi aujourd'hui ?",
@@ -1944,7 +1944,8 @@ const QUESTIONS = [
   "Comment tu te sens aujourd'hui ?",
   "As-tu envie qu'on se voie bientôt ?",
   "Quel est ton niveau de calme ?",
-  "As-tu envie de sortir prendre l'air ?"
+  "As-tu envie de sortir prendre l'air ?",
+  "À quel point es-tu râleuse aujourd'hui ?"
 ];
 
 function dayOfYear(date) {
@@ -1965,7 +1966,7 @@ function dateKey(date) {
 
 // Décalage de la rotation. À recalculer à chaque ajout de questions,
 // sinon toutes les questions à venir changent de jour.
-const DECALAGE = 84;
+const DECALAGE = 88;
 
 // Questions posées une seule fois, à une date précise.
 // Chaque date spéciale décale la rotation d'un jour au lieu de sauter une question.
@@ -2034,7 +2035,7 @@ function showError(msg) {
 }
 
 // Paliers identiques à ceux de la légende de l'historique.
-// Deux phrases par palier, alternées selon la parité du jour.
+// Plusieurs phrases par palier, à tour de rôle selon le jour de l'année.
 const GAP_TIERS = [
   {
     max: 0,
@@ -2044,22 +2045,25 @@ const GAP_TIERS = [
   {
     max: 1,
     color: "#C9E4C5",
-    texts: ["On est proche aujourd'hui 😊", "Même longueur d'onde aujourd'hui 💚"]
+    texts: ["On est proche aujourd'hui 😊", "Même longueur d'onde aujourd'hui 💚", "Un petit écart de rien du tout 🙃"]
   },
   {
     max: 3,
     color: "#A8D8CE",
-    texts: ["Pas si loin, on a connu pire !", "Presque d'accord, ça se joue à peu 🙂"]
+    texts: ["Pas si loin, on a connu pire !", "Presque d'accord, ça se joue à peu 🙂", "Un peu d'écart, mais on s'en remettra :)"]
   },
   {
     max: 5,
     color: "#F7C08A",
-    texts: ["Un écart qui se remarque aujourd'hui 😮", "On voit les choses différemment aujourd'hui 😯"]
+    texts: ["Un écart qui se remarque aujourd'hui 😮", "On voit les choses différemment aujourd'hui 😯", "Pas tout à fait sur la même planète aujourd'hui 🪐"]
   },
   {
     max: Infinity,
     color: "#F0A090",
-    texts: ["J'espère qu'on fera mieux demain", "Pas la même vision du monde !"]
+    texts: [
+      "J'espère qu'on fera mieux demain", "Pas la même vision du monde !",
+      "Le grand écart du jour 🤸", "Tabarnak !", "Deux mondes opposés aujourd'hui 🌍", "Demain on se rattrape !"
+    ]
   }
 ];
 
