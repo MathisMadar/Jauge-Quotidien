@@ -1052,7 +1052,8 @@
     height: calc(100% - 194px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
 
-  .cam video { object-fit: contain; }
+  .cam video { object-fit: contain; transition: opacity 150ms ease; }
+  .cam video.demarre { opacity: 0; }
 
   /* Le pincement sert au zoom de la caméra, pas au zoom de la page */
   .cam { touch-action: none; }
@@ -3532,47 +3533,36 @@ function setupThread() {
     camFlash.querySelector(".flash-off").style.display = camFlashOn ? "none" : "";
   }
 
-  // DIAGNOSTIC TEMPORAIRE (à retirer) : dimensions de l'image de la caméra
-  // sur iPhone (bandes noires), notées dans diagcam/<qui>
-  let diagCamN = 0, diagCamT0 = 0;
-  function diagCam(e, extra) {
-    if (diagCamN++ > 60) return;
-    const d = {
-      e, t: firebase.database.ServerValue.TIMESTAMP, ms: Math.round(performance.now() - diagCamT0),
-      mode: camMode, face: camFacing, vw: camVideo.videoWidth, vh: camVideo.videoHeight,
-      zw: camVideo.clientWidth, zh: camVideo.clientHeight, ew: innerWidth, eh: innerHeight
-    };
-    if (extra) Object.assign(d, extra);
-    db.ref(`${SECRET_PATH}/diagcam/${ME}`).push(d).catch(() => {});
-  }
-  camVideo.addEventListener("resize", () => diagCam("resize"));
-  camVideo.addEventListener("loadedmetadata", () => diagCam("metadata"));
-  camVideo.addEventListener("playing", () => diagCam("playing"));
+  // Sur iPhone, les premières images arrivent avant d'être tournées (petite
+  // image entre de grosses bandes noires) : le flux reste masqué un instant
+  let camGeneration = 0;
+  camVideo.addEventListener("playing", () => {
+    const g = camGeneration;
+    setTimeout(() => { if (g === camGeneration) camVideo.classList.remove("demarre"); }, 400);
+  });
 
   function startCamera() {
-    diagCamT0 = performance.now();
-    diagCam("start");
     stopCamera();
+    const g = ++camGeneration;
     camMsg.classList.add("hidden");
     camVideo.classList.toggle("mirror", camFacing === "user");
+    camVideo.classList.add("demarre");
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       camMsg.classList.remove("hidden");
       return;
     }
+    const plusUtile = () => g !== camGeneration || cam.classList.contains("hidden");
     navigator.mediaDevices.getUserMedia({
       // 4:3 = format natif du capteur ; un autre format est un recadrage
-      video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
-      audio: camMode === "video" // le son seulement pour les vidéos
+      video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1440 } }
     }).then(stream => {
-      if (cam.classList.contains("hidden")) { stream.getTracks().forEach(t => t.stop()); return; }
+      if (plusUtile()) { stream.getTracks().forEach(t => t.stop()); return; }
       camStream = stream;
-      camVideo.srcObject = stream;
+      // L'aperçu a son propre flux : y ajouter le son plus tard ne le dérange pas
+      camVideo.srcObject = new MediaStream(stream.getVideoTracks());
       camVideo.play().catch(() => {});
       const track = stream.getVideoTracks()[0];
       const caps = track && track.getCapabilities ? track.getCapabilities() : {};
-      const st = track && track.getSettings ? track.getSettings() : {};
-      diagCam("flux", { sw: st.width || 0, sh: st.height || 0, ar: st.aspectRatio || 0, audio: stream.getAudioTracks().length });
-      setTimeout(() => diagCam("apres-3s"), 3000);
       camTorch = !!caps.torch;
       updateFlashButton();
       // Zoom : seulement le vrai zoom de la caméra, s'il est accessible
@@ -3580,7 +3570,17 @@ function setupThread() {
       camZoom = caps.zoom && caps.zoom.max > caps.zoom.min
         ? { min: caps.zoom.min, max: caps.zoom.max, cur: settings.zoom || caps.zoom.min }
         : null;
+      // Le son, seulement pour les vidéos, est demandé à part : demandé avec
+      // l'image, il fait passer la caméra de l'iPhone dans un autre format,
+      // entouré de grosses bandes noires. Ajouté au flux enregistré seulement ; refusé, la vidéo part sans le son.
+      if (camMode === "video") {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(son => {
+          if (plusUtile() || camStream !== stream) { son.getTracks().forEach(t => t.stop()); return; }
+          son.getAudioTracks().forEach(t => stream.addTrack(t));
+        }).catch(() => {});
+      }
     }).catch(() => {
+      if (g !== camGeneration) return;
       camMsg.classList.remove("hidden");
       camTorch = false;
       updateFlashButton();
