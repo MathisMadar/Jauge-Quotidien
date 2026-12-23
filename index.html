@@ -3532,7 +3532,26 @@ function setupThread() {
     camFlash.querySelector(".flash-off").style.display = camFlashOn ? "none" : "";
   }
 
+  // DIAGNOSTIC TEMPORAIRE (à retirer) : dimensions de l'image de la caméra
+  // sur iPhone (bandes noires), notées dans diagcam/<qui>
+  let diagCamN = 0, diagCamT0 = 0;
+  function diagCam(e, extra) {
+    if (diagCamN++ > 60) return;
+    const d = {
+      e, t: firebase.database.ServerValue.TIMESTAMP, ms: Math.round(performance.now() - diagCamT0),
+      mode: camMode, face: camFacing, vw: camVideo.videoWidth, vh: camVideo.videoHeight,
+      zw: camVideo.clientWidth, zh: camVideo.clientHeight, ew: innerWidth, eh: innerHeight
+    };
+    if (extra) Object.assign(d, extra);
+    db.ref(`${SECRET_PATH}/diagcam/${ME}`).push(d).catch(() => {});
+  }
+  camVideo.addEventListener("resize", () => diagCam("resize"));
+  camVideo.addEventListener("loadedmetadata", () => diagCam("metadata"));
+  camVideo.addEventListener("playing", () => diagCam("playing"));
+
   function startCamera() {
+    diagCamT0 = performance.now();
+    diagCam("start");
     stopCamera();
     camMsg.classList.add("hidden");
     camVideo.classList.toggle("mirror", camFacing === "user");
@@ -3551,6 +3570,9 @@ function setupThread() {
       camVideo.play().catch(() => {});
       const track = stream.getVideoTracks()[0];
       const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+      const st = track && track.getSettings ? track.getSettings() : {};
+      diagCam("flux", { sw: st.width || 0, sh: st.height || 0, ar: st.aspectRatio || 0, audio: stream.getAudioTracks().length });
+      setTimeout(() => diagCam("apres-3s"), 3000);
       camTorch = !!caps.torch;
       updateFlashButton();
       // Zoom : seulement le vrai zoom de la caméra, s'il est accessible
