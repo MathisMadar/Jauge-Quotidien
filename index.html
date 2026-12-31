@@ -862,14 +862,24 @@
 
   /* Message programmé, pas encore parti : visible de son auteur seulement */
   .msg.mine.programme { background: #DDD8CE; color: #6F675A; }
+  /* Deux lignes au plus ; le texte entier est dans le panneau */
+  .programme-texte {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
 
   .prog-sheet { bottom: 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); gap: 12px; }
   .prog-sheet .emoji-sheet-label { margin: 0; }
   .prog-texte {
     font-size: 14px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.35;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    max-height: 30vh;
+    overflow-y: auto;
   }
   .prog-sheet input {
     -webkit-appearance: none;
@@ -3313,7 +3323,6 @@ function setupThread() {
       if (time.isConnected && time.nextElementSibling === avant) return;
       list.insertBefore(bubble, avant);
       list.insertBefore(time, avant);
-      ajusteBulle(bubble);
     });
   }
 
@@ -3350,7 +3359,10 @@ function setupThread() {
       quote.textContent = m.re.t;
       bubble.appendChild(quote);
     }
-    bubble.appendChild(document.createTextNode(m.t));
+    const texte = document.createElement("div");
+    texte.className = "programme-texte";
+    texte.textContent = m.t;
+    bubble.appendChild(texte);
     bubble.addEventListener("click", e => { e.stopPropagation(); ouvreProg(k); });
     const time = document.createElement("div");
     time.className = "msg-time mine visible";
@@ -3458,7 +3470,7 @@ function setupThread() {
       if (editKey || !input.value.trim()) return;
       appuiLongFait = true;
       ouvreProg(null);
-    }, 500);
+    }, 1000);
   });
   for (const fin of ["pointerup", "pointercancel", "pointerleave"]) {
     sendBtn.addEventListener(fin, () => clearTimeout(appuiLong));
