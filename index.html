@@ -857,6 +857,52 @@
 
   .thread-send:disabled { opacity: 0.4; cursor: default; }
 
+  /* Appui long sur Envoyer : programmer le message */
+  #msg-send { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+  /* Message programmé, pas encore parti : visible de son auteur seulement */
+  .msg.mine.programme { background: #DDD8CE; color: #6F675A; }
+
+  .prog-sheet { bottom: 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); gap: 12px; }
+  .prog-sheet .emoji-sheet-label { margin: 0; }
+  .prog-texte {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .prog-sheet input {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 16px;
+  }
+  .prog-erreur { font-size: 12px; color: var(--a-color); }
+  .prog-erreur:empty { display: none; }
+  .prog-boutons { display: flex; gap: 8px; }
+  .prog-boutons button {
+    flex: 1;
+    min-height: 44px;
+    border: none;
+    border-radius: 14px;
+    background: var(--line);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .prog-boutons #prog-ok { background: var(--b-color); color: #FFFFFF; }
+  .prog-boutons #prog-suppr { color: var(--a-color); }
+
   .thread-photo {
     border: 1px solid var(--line);
     background: var(--bg);
@@ -1663,6 +1709,18 @@
   </div>
   <div class="gif-grid" id="gif-grid"></div>
   <div class="gif-credit">Films muets du domaine public : Buster Keaton, Harold Lloyd, Max Linder, Georges Méliès, Segundo de Chomón, Annabelle Moore.</div>
+</div>
+
+<div id="prog-backdrop" class="emoji-sheet-backdrop hidden"></div>
+<div id="prog-sheet" class="emoji-sheet prog-sheet hidden">
+  <div class="emoji-sheet-label" id="prog-titre">Envoyer plus tard</div>
+  <div class="prog-texte" id="prog-texte"></div>
+  <input type="datetime-local" id="prog-date" aria-label="Date et heure d'envoi">
+  <div class="prog-erreur" id="prog-erreur"></div>
+  <div class="prog-boutons">
+    <button type="button" id="prog-suppr">Supprimer</button>
+    <button type="button" id="prog-ok">Programmer</button>
+  </div>
 </div>
 
 <div id="emoji-sheet-backdrop" class="emoji-sheet-backdrop hidden"></div>
@@ -2538,6 +2596,7 @@ function setupThread() {
   // withReply : seul le champ du fil peut répondre à un message
   function wireInput(field, btn, onDone, withReply) {
     function send() {
+      if (withReply && appuiLongFait) { appuiLongFait = false; return; }
       const text = field.value.trim();
       if (withReply && editKey) {
         // Un champ vidé n'efface pas le message : on reste en correction
@@ -2578,6 +2637,7 @@ function setupThread() {
       .then(rq => push(text, btn, onDone, null, rq));
   }
 
+  let appuiLongFait = false; // l'appui long a ouvert le panneau de programmation
   wireInput(input, sendBtn, null, true);
   wireInput(quickInput, quickBtn, () => {
     sentHint.classList.add("visible");
@@ -3207,6 +3267,204 @@ function setupThread() {
     if (m.ed) renderEdited(snap.key, m);
   }
 
+  /* --- Messages programmés ---
+     Appui long sur Envoyer. Rangés dans programmes/<auteur>/<clé>, que
+     seul leur auteur peut lire ; une fonction du serveur les poste à
+     l'heure dite. En attendant, ils restent grisés là où ils ont été
+     écrits : la clé, créée à l'écriture, donne leur place dans le fil. */
+
+  const progRef = db.ref(`programmes/${ME}`);
+  const programmes = {}; // clé -> { bubble, time, m }
+  const progSheet = document.getElementById("prog-sheet");
+  const progBackdrop = document.getElementById("prog-backdrop");
+  const progDate = document.getElementById("prog-date");
+  const progErreur = document.getElementById("prog-erreur");
+  const progOk = document.getElementById("prog-ok");
+  let progKey = null;      // message programmé en cours de modification
+  let progTouche = false;  // vrai toucher dans le panneau depuis l'ouverture
+
+  function quandPrevu(at) {
+    const d = new Date(at);
+    const heure = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const demain = new Date();
+    demain.setDate(demain.getDate() + 1);
+    if (d.toDateString() === new Date().toDateString()) return `aujourd'hui à ${heure}`;
+    if (d.toDateString() === demain.toDateString()) return `demain à ${heure}`;
+    return `${d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} à ${heure}`;
+  }
+
+  function placeProgrammes() {
+    Object.keys(programmes).sort().forEach(k => {
+      const { bubble, time } = programmes[k];
+      // Écrit avant le plus ancien message affiché : il viendra avec son paquet
+      if (oldestKey !== null && k < oldestKey && !toutCharge) {
+        bubble.remove();
+        time.remove();
+        return;
+      }
+      let suivant = null;
+      for (const autre in nodes) {
+        if (autre > k && nodes[autre].bubble.isConnected && (!suivant || autre < suivant)) suivant = autre;
+      }
+      let avant = suivant ? nodes[suivant].bubble : (typingEl.isConnected ? typingEl : null);
+      const sep = suivant && avant.previousElementSibling;
+      if (sep && sep.classList.contains("day-separator") && nodes[suivant].m.ts
+          && new Date(nodes[suivant].m.ts).toDateString() !== new Date(programmes[k].m.ts).toDateString()) avant = sep;
+      if (time.isConnected && time.nextElementSibling === avant) return;
+      list.insertBefore(bubble, avant);
+      list.insertBefore(time, avant);
+      ajusteBulle(bubble);
+    });
+  }
+
+  let placementPrevu = false;
+  function placeBientotProgrammes() {
+    if (placementPrevu || !Object.keys(programmes).length) return;
+    placementPrevu = true;
+    requestAnimationFrame(() => {
+      placementPrevu = false;
+      const enBas = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      placeProgrammes();
+      if (enBas) defileEnBas();
+    });
+  }
+
+  function retireProgramme(k) {
+    if (!programmes[k]) return;
+    programmes[k].bubble.remove();
+    programmes[k].time.remove();
+    delete programmes[k];
+    if (progKey === k) fermeProg(); // parti pendant qu'on le modifiait
+  }
+
+  progRef.on("child_added", snap => {
+    const m = snap.val();
+    const k = snap.key;
+    if (!m || !m.t || !m.at) return;
+    retireProgramme(k);
+    const bubble = document.createElement("div");
+    bubble.className = "msg mine programme";
+    if (m.re && m.re.t) {
+      const quote = document.createElement("div");
+      quote.className = "msg-quote";
+      quote.textContent = m.re.t;
+      bubble.appendChild(quote);
+    }
+    bubble.appendChild(document.createTextNode(m.t));
+    bubble.addEventListener("click", e => { e.stopPropagation(); ouvreProg(k); });
+    const time = document.createElement("div");
+    time.className = "msg-time mine visible";
+    time.textContent = "🕒 " + quandPrevu(m.at);
+    programmes[k] = { bubble, time, m };
+    empty.style.display = "none";
+    placeBientotProgrammes();
+  }, () => {});
+  progRef.on("child_changed", snap => {
+    const m = snap.val();
+    const p = programmes[snap.key];
+    if (!m || !m.at || !p) return;
+    p.m = m;
+    p.time.textContent = "🕒 " + quandPrevu(m.at);
+  });
+  progRef.on("child_removed", snap => retireProgramme(snap.key));
+
+  // « demain » devient « aujourd'hui » quand on rouvre l'app
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    for (const k in programmes) programmes[k].time.textContent = "🕒 " + quandPrevu(programmes[k].m.at);
+  });
+
+  // Valeur d'un champ datetime-local, à l'heure du téléphone
+  function valeurLocale(ms) {
+    const d = new Date(ms);
+    return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  function ouvreProg(k) {
+    const p = k && programmes[k];
+    const texte = p ? p.m.t : input.value.trim();
+    if (!texte) return;
+    progKey = p ? k : null;
+    progTouche = false;
+    input.blur();
+    document.getElementById("prog-titre").textContent = p ? "Message programmé" : "Envoyer plus tard";
+    document.getElementById("prog-texte").textContent = texte;
+    document.getElementById("prog-suppr").textContent = p ? "Supprimer" : "Annuler";
+    progOk.textContent = p ? "Changer l'heure" : "Programmer";
+    progErreur.textContent = "";
+    // Par défaut : dans une heure, aux 5 minutes près
+    const pas = 5 * 60000;
+    progDate.value = valeurLocale(p ? p.m.at : Math.ceil((Date.now() + 3600000) / pas) * pas);
+    progBackdrop.classList.remove("hidden");
+    progSheet.classList.remove("hidden");
+  }
+
+  function fermeProg() {
+    progKey = null;
+    appuiLongFait = false; // sinon la touche Entrée suivante serait avalée
+    progDate.blur();
+    progSheet.classList.add("hidden");
+    progBackdrop.classList.add("hidden");
+  }
+
+  // Le doigt qui se relève après l'appui long ne doit rien déclencher ici
+  for (const el of [progSheet, progBackdrop]) {
+    el.addEventListener("pointerdown", () => { progTouche = true; });
+    el.addEventListener("click", e => {
+      e.stopPropagation();
+      if (!progTouche) { e.preventDefault(); return; }
+      if (el === progBackdrop) fermeProg();
+      else if (e.target === progOk) valideProg();
+      else if (e.target.id === "prog-suppr") {
+        if (progKey) {
+          progRef.child(progKey).remove()
+            .catch(err => showError("Message non supprimé : " + err.message));
+        }
+        fermeProg();
+      }
+    });
+  }
+
+  function valideProg() {
+    const at = new Date(progDate.value).getTime();
+    if (!at) { progErreur.textContent = "Choisis une date et une heure."; return; }
+    if (at <= Date.now() + serverOffset) { progErreur.textContent = "Choisis une heure à venir."; return; }
+    if (progKey) {
+      progRef.child(progKey).update({ at })
+        .catch(err => showError("Heure non changée : " + err.message));
+      fermeProg();
+      return;
+    }
+    const texte = input.value.trim();
+    if (!texte) { fermeProg(); return; }
+    const m = { t: texte, at, ts: firebase.database.ServerValue.TIMESTAMP };
+    const re = takeReply();
+    if (re) m.re = re;
+    input.value = "";
+    autoGrow(input);
+    signaleEcriture(null);
+    fermeProg();
+    progRef.push(m).then(defileEnBas, err => {
+      showError("Message non programmé : " + err.message);
+      if (!input.value) { input.value = texte; autoGrow(input); }
+    });
+  }
+
+  let appuiLong = null;
+  sendBtn.addEventListener("pointerdown", () => {
+    appuiLongFait = false;
+    clearTimeout(appuiLong);
+    appuiLong = setTimeout(() => {
+      if (editKey || !input.value.trim()) return;
+      appuiLongFait = true;
+      ouvreProg(null);
+    }, 500);
+  });
+  for (const fin of ["pointerup", "pointercancel", "pointerleave"]) {
+    sendBtn.addEventListener(fin, () => clearTimeout(appuiLong));
+  }
+  sendBtn.addEventListener("contextmenu", e => e.preventDefault());
+
   // Messages récents, puis tous les nouveaux
   const recentRef = msgsRef.limitToLast(PAQUET);
   recentRef.on("child_added", snap => {
@@ -3224,6 +3482,7 @@ function setupThread() {
     }
     buildMessage(snap.key, m).forEach(el => list.appendChild(el));
     if (typingEl.isConnected) list.appendChild(typingEl);
+    placeBientotProgrammes();
 
     // On reste en bas si on y était, et toujours pour ses propres messages
     if (enBas || m.u === ME) defileEnBas();
@@ -3269,6 +3528,7 @@ function setupThread() {
         ancre.after(frag);
         list.scrollTop += list.scrollHeight - hauteurAvant;
         oldestKey = batch[0][0];
+        placeBientotProgrammes();
         // Toujours près du haut (lancer rapide) : le paquet suivant
         setTimeout(() => { if (!chargement) verifieHaut(); }, 100);
 
